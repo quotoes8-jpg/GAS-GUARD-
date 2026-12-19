@@ -11,8 +11,15 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout
+      - name: Checkout Repository
         uses: actions/checkout@v4
+
+      - name: Extract Android Project ZIP
+        run: |
+          mkdir -p extracted
+          unzip -o GASGUARD-Android-Studio-Project.zip -d extracted
+          echo "ZIP extracted successfully"
+          find extracted -maxdepth 4 -type f | head -100
 
       - name: Setup Java
         uses: actions/setup-java@v4
@@ -20,28 +27,41 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Find Gradle Wrapper
-        id: gradle
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Locate Android Project
+        id: project
         run: |
-          WRAPPER=$(find . -type f -name gradlew | head -n 1)
-          if [ -z "$WRAPPER" ]; then
-            echo "ERROR: gradlew not found in repository"
-            find . -maxdepth 4 -type f | head -100
+          APP=$(find extracted -type f \( -path '*/app/build.gradle' -o -path '*/app/build.gradle.kts' \) | head -1)
+
+          if [ -z "$APP" ]; then
+            echo "ERROR: Android app module not found in ZIP"
             exit 1
           fi
-          PROJECT_DIR=$(dirname "$WRAPPER")
-          echo "project_dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
-          echo "Found Gradle project at $PROJECT_DIR"
 
-      - name: Build APK
-        working-directory: ${{ steps.gradle.outputs.project_dir }}
+          DIR=$(dirname "$(dirname "$APP")")
+          echo "dir=$DIR" >> "$GITHUB_OUTPUT"
+          echo "Project found: $DIR"
+
+      - name: Build GASGUARD APK
+        working-directory: ${{ steps.project.outputs.dir }}
         run: |
-          chmod +x gradlew
-          ./gradlew assembleDebug
+          if [ -f gradlew ]; then
+            chmod +x gradlew
+            ./gradlew assembleDebug
+          else
+            gradle assembleDebug
+          fi
 
-      - name: Upload APK
+      - name: Upload GASGUARD APK
         uses: actions/upload-artifact@v4
         with:
           name: GASGUARD-APK
-          path: '**/build/outputs/apk/debug/*.apk'
+          path: extracted/**/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
