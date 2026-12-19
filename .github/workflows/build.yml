@@ -11,15 +11,13 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout Repository
+      - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Extract Android Project ZIP
+      - name: Extract Project
         run: |
           mkdir -p extracted
           unzip -o GASGUARD-Android-Studio-Project.zip -d extracted
-          echo "ZIP extracted successfully"
-          find extracted -maxdepth 4 -type f | head -100
 
       - name: Setup Java
         uses: actions/setup-java@v4
@@ -27,39 +25,34 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.9'
-
-      - name: Locate Android Project
+      - name: Locate Project
         id: project
         run: |
-          APP=$(find extracted -type f \( -path '*/app/build.gradle' -o -path '*/app/build.gradle.kts' \) | head -1)
-
+          APP=$(find extracted -type f \( -name build.gradle -o -name build.gradle.kts \) | grep '/app/' | head -1)
           if [ -z "$APP" ]; then
-            echo "ERROR: Android app module not found in ZIP"
+            echo "App module not found"
             exit 1
           fi
-
           DIR=$(dirname "$(dirname "$APP")")
           echo "dir=$DIR" >> "$GITHUB_OUTPUT"
-          echo "Project found: $DIR"
 
-      - name: Build GASGUARD APK
+      - name: Install Android SDK
+        run: |
+          yes | sdkmanager --licenses || true
+          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Build APK
         working-directory: ${{ steps.project.outputs.dir }}
         run: |
           if [ -f gradlew ]; then
             chmod +x gradlew
             ./gradlew assembleDebug
           else
-            gradle assembleDebug
+            echo "Gradle wrapper missing"
+            exit 1
           fi
 
-      - name: Upload GASGUARD APK
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: GASGUARD-APK
